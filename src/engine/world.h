@@ -163,6 +163,8 @@ int world_actor_is_moving(const struct world_state *world, int definition);
 int world_actor_is_present(const struct world_state *world, int definition);
 int world_actor_pixel_x(const struct world_state *world, int definition);
 int world_actor_pixel_y(const struct world_state *world, int definition);
+/* Return the occupied row used to sort actors against scenery during a walk. */
+int world_actor_sort_y(const struct world_state *world, int definition);
 int world_actor_animation_frame(const struct world_state *world, int definition);
 int world_actor_visual(const struct world_state *world, int definition);
 int world_actor_visual_tick(const struct world_state *world, int definition);

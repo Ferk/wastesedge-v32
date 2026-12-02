@@ -276,6 +276,26 @@ int main(void)
     int found_barrel_animation = 0;
     int found_smoke_animation = 0;
 
+    /* Adonthell sorts a walk by the southern occupied row, including its
+     * first frame. Sprite coordinates still interpolate independently. */
+    world_initialize(&world);
+    world.player_y = 3;
+    world.moving = 1;
+    world.actors[GENERATED_ENTITY_TALAN].y = 3;
+    world.actors[GENERATED_ENTITY_TALAN].moving = 1;
+    for (direction = -1; direction <= 1; ++direction) {
+        world.move_y = direction;
+        world.actors[GENERATED_ENTITY_TALAN].move_y = direction;
+        for (frame = 0; frame < world.scene->tile_size; ++frame) {
+            int expected_depth = (direction > 0 ? 4 : 3) * world.scene->tile_size;
+            world.move_progress = frame;
+            world.actors[GENERATED_ENTITY_TALAN].move_progress = frame;
+            assert(world_actor_sort_y(&world, GENERATED_ENTITY_PLAYER) == expected_depth);
+            assert(world_actor_sort_y(&world, GENERATED_ENTITY_TALAN) == expected_depth);
+            assert(world_actor_pixel_y(&world, GENERATED_ENTITY_PLAYER) ==
+                   3 * world.scene->tile_size + direction * frame);
+        }
+    }
     world_initialize(&world);
     /* Inline actor walks run concurrently, reserve distinct random goals, and
      * let the extro begin as soon as the player reaches the gathering. */

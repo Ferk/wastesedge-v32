@@ -415,6 +415,12 @@ Optional object properties are:
 |`alpha` |integer |`255` |Draw opacity from `0` (invisible) to `255` (opaque).
 |===
 
+Actors sort by their occupied map row while their artwork moves smoothly
+between cells. A northbound actor retains the starting row until arrival; a
+southbound actor uses the destination row from the start of the step. At the
+same depth, scenery draws before actors. Set doorway and stair depths against
+these logical rows rather than the interpolated position of the sprite.
+
 === Ambient animated scenery
 
 An ordinary depth-sorted tile object can use a legacy multi-frame object

@@ -2079,6 +2079,23 @@ int world_actor_pixel_y(const struct world_state *world, int definition)
     return y;
 }
 
+/* Match Adonthell's row ordering: north retains the source row until arrival,
+ * while south occupies the destination row as soon as the step begins. */
+int world_actor_sort_y(const struct world_state *world, int definition)
+{
+    int row = world_actor_y(world, definition);
+    int move_y = 0;
+    if (world_actor_is_moving(world, definition)) {
+        if (definition == player_definition(world))
+            move_y = world->move_y;
+        else if (definition >= 0 && definition < GENERATED_RUNTIME_ENTITY_COUNT)
+            move_y = world->actors[definition].move_y;
+    }
+    if (move_y > 0)
+        ++row;
+    return row * world->scene->tile_size;
+}
+
 int world_actor_animation_frame(const struct world_state *world, int definition)
 {
     if (definition == player_definition(world))

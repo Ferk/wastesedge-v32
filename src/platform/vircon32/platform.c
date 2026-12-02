@@ -661,10 +661,9 @@ static const struct generated_runtime_frame *entity_frame(const struct world_sta
 
 static int entity_depth(const struct world_state *world, int definition)
 {
-    /* Order characters by their logical base square, not by the bottom edge of the current animation frame.
-       Frame bounds can extend below that square (the Waste's Edge actors do),
-       and using those bounds shifts every character one row toward the camera. */
-    return world_actor_pixel_y(world, definition);
+    /* Scenery sorts against the actor's occupied row, independently of the
+     * interpolated sprite position and animation bounds. */
+    return world_actor_sort_y(world, definition);
 }
 
 static void draw_entity(const struct world_state *world, int definition, int camera_x, int camera_y)
