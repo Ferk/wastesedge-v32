@@ -73,6 +73,11 @@
     "dpad_down_left": { "source": "assets/ui/buttons/dpadDownLeft.png" },
     "dpad_down_right": { "source": "assets/ui/buttons/dpadDownRight.png" }
   },
+  "ui_nine_patches": {
+    "conversation": { "source": "assets/ui/dialogue_frames.png", "rect": [0, 0, 21, 21], "insets": [10, 10, 10, 10] },
+    "notice": { "source": "assets/ui/dialogue_frames.png", "rect": [21, 0, 9, 9], "insets": [4, 4, 4, 4] },
+    "system_window": { "source": "assets/ui/system_window_frame.png", "insets": [12, 12, 12, 12] }
+  },
   "save_signature": "WASTESEDGE-V32-SAVE",
   "save_version": 1,
   "save_magic": "WESV",

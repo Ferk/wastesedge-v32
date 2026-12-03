@@ -7,6 +7,7 @@
 #include "ui/achievements.h"
 #include "ui/virtual_keyboard.h"
 #include "ui/notice.h"
+#include "ui/nine_patch.h"
 #include "ui/text_layout.h"
 
 #define GAME_WIDTH 427
@@ -68,8 +69,6 @@
 #define COLOR_WHITE 0xFFFFFFFFu
 #define COLOR_RGB_MASK 0x00FFFFFFu
 #define COLOR_DARK_BACKGROUND 0xFF101820u
-#define COLOR_DIALOG_BORDER 0x90C0C0C0u
-#define COLOR_DIALOG_BACKGROUND 0xA0080808u
 #define COLOR_DIALOG_PORTRAIT_BACKGROUND 0x40080B10u
 #define COLOR_ACCENT_GOLD 0xFFB0F8F8u
 #define COLOR_TEXT_PALE 0xFFB0B0A0u
@@ -79,8 +78,6 @@
 #define COLOR_ALPHA_BALLOON_SPEECH 0x90000000u
 #define COLOR_TEXT_SHADOW 0xE0000000u
 #define COLOR_SAVE_PREVIEW_BACKGROUND 0xFF080B10u
-#define COLOR_PANEL_BORDER 0xFF2C6868u
-#define COLOR_PANEL_BACKGROUND 0xFF101820u
 #define COLOR_ACHIEVEMENT_NOTICE_BACKGROUND 0xB0101820u
 #define COLOR_ACHIEVEMENT_NOTICE_BORDER 0xC02C6868u
 #define COLOR_MENU_SELECTION 0x80404020u
@@ -88,6 +85,7 @@
 #define COLOR_STATUS_SUCCESS 0xFF80FF80u
 #define COLOR_STATUS_INFO 0xFF8080FFu
 #define COLOR_SLOT_EMPTY_BORDER 0xFF304050u
+#define COLOR_SLOT_SELECTED_BORDER 0xFF2C6868u
 #define COLOR_SLOT_SELECTED_BACKGROUND 0xFF302820u
 #define COLOR_SLOT_BACKGROUND 0xFF182028u
 #define COLOR_SLOT_SELECTED_TEXT 0xFFD0D070u
@@ -296,6 +294,61 @@ static void record_ui_frame(const struct generated_runtime_frame *frame,
                 x, y, scale, scale, COLOR_WHITE);
 }
 
+enum nine_patch_draw_mode {
+    NINE_PATCH_RECORD,
+    NINE_PATCH_DRAW
+};
+
+/* Draw atlas-backed nine-patches in place or record them in the frame queue. */
+static void draw_nine_patch(const struct generated_runtime_nine_patch *patch,
+                            int x, int y, int width, int height, enum nine_patch_draw_mode mode)
+{
+    const struct generated_runtime_frame *frame = &patch->frame;
+    struct ui_nine_patch_axis horizontal, vertical;
+    int row, column;
+
+    if (width <= 0 || height <= 0)
+        return;
+    if (mode == NINE_PATCH_DRAW) {
+        set_blending_mode(0x20);
+        set_multiply_color(COLOR_WHITE);
+        select_texture(frame->texture);
+        select_region(0);
+    }
+    ui_nine_patch_layout_axis(&horizontal, frame->width, width, patch->left, patch->right);
+    ui_nine_patch_layout_axis(&vertical, frame->height, height, patch->top, patch->bottom);
+    for (row = 0; row < 3; ++row) {
+        int source_height = vertical.source[row + 1] - vertical.source[row];
+        int draw_height = vertical.destination[row + 1] - vertical.destination[row];
+        if (source_height == 0 || draw_height == 0)
+            continue;
+        for (column = 0; column < 3; ++column) {
+            int source_width = horizontal.source[column + 1] - horizontal.source[column];
+            int draw_width = horizontal.destination[column + 1] - horizontal.destination[column];
+            int source_x = frame->source_x + horizontal.source[column];
+            int source_y = frame->source_y + vertical.source[row];
+            int draw_x = x + horizontal.destination[column];
+            int draw_y = y + vertical.destination[row];
+            float scale_x, scale_y;
+            if (source_width == 0 || draw_width == 0)
+                continue;
+            scale_x = (float)draw_width / source_width;
+            scale_y = (float)draw_height / source_height;
+            if (mode == NINE_PATCH_RECORD) {
+                record_draw(frame->texture, 0, source_x, source_y, source_width, source_height,
+                            draw_x, draw_y, scale_x, scale_y, COLOR_WHITE);
+            } else {
+                define_region_rectangle(source_x, source_y, source_width, source_height);
+                set_drawing_scale(scale_x, scale_y);
+                set_drawing_point(draw_x, draw_y);
+                draw_region_zoomed();
+            }
+        }
+    }
+    if (mode == NINE_PATCH_DRAW)
+        set_drawing_scale(1.0f, 1.0f);
+}
+
 static int record_runtime_text_clipped(int x, int y, int width, int top, int bottom,
                                        const struct generated_runtime_text *text,
                                        int color)
@@ -459,10 +512,8 @@ static void record_dialogue_panel(const struct world_state *world)
     /* The original conversation UI leaves the scene visible beneath a dark,
      * warm-edged translucent window. Anchor variable-height panels above the
      * same bottom margin so short exchanges expose more of the scene. */
-    record_solid_rect(DIALOG_X - 2, dialog_y - 2,
-                      DIALOG_WIDTH + 4, dialog_height + 4, COLOR_DIALOG_BORDER);
-    record_solid_rect(DIALOG_X + 2, dialog_y + 2,
-                      DIALOG_WIDTH - 4, dialog_height - 4, COLOR_DIALOG_BACKGROUND);
+    draw_nine_patch(&generated_runtime_nine_patch_conversation, DIALOG_X - 2, dialog_y - 2,
+                    DIALOG_WIDTH + 4, dialog_height + 4, NINE_PATCH_RECORD);
 
     if (has_portrait) {
         record_solid_rect(DIALOG_X + DIALOG_PORTRAIT_X,
@@ -574,11 +625,8 @@ static void record_dialogue_notice(const struct world_state *world)
     ui_notice_layout(&layout, DISPLAY_WIDTH, DISPLAY_HEIGHT, image_width, image_height, 0);
     ui_measure_text(text, layout.text_width, &text_width, &text_height);
     ui_notice_layout(&layout, DISPLAY_WIDTH, DISPLAY_HEIGHT, image_width, image_height, text_height);
-    record_solid_rect(layout.x, layout.y, layout.width, layout.height, COLOR_BALLOON_BACKGROUND);
-    record_solid_rect(layout.x - 1, layout.y - 1, layout.width + 2, 1, COLOR_ACCENT_GOLD);
-    record_solid_rect(layout.x - 1, layout.y + layout.height, layout.width + 2, 1, COLOR_ACCENT_GOLD);
-    record_solid_rect(layout.x - 1, layout.y, 1, layout.height, COLOR_ACCENT_GOLD);
-    record_solid_rect(layout.x + layout.width, layout.y, 1, layout.height, COLOR_ACCENT_GOLD);
+    draw_nine_patch(&generated_runtime_nine_patch_notice, layout.x - 1, layout.y - 1,
+                    layout.width + 2, layout.height + 2, NINE_PATCH_RECORD);
     if (image_width > 0)
         record_ui_frame(image, layout.image_x, layout.image_y, 1.0f);
     record_runtime_text_clipped(layout.text_x, layout.text_y, layout.text_width,
@@ -2361,13 +2409,6 @@ static void draw_title_logo(void)
     set_drawing_scale(1.0f, 1.0f);
 }
 
-static void draw_menu_panel(void)
-{
-    set_blending_mode(0x20);
-    draw_direct_rectangle(108, 28, 424, 304, COLOR_PANEL_BORDER);
-    draw_direct_rectangle(112, 32, 416, 296, COLOR_PANEL_BACKGROUND);
-}
-
 static void draw_menu_option(int y, const struct generated_runtime_text *text,
                              int selected)
 {
@@ -2478,8 +2519,7 @@ void platform_render_language_menu(int selected)
 {
     int language;
     draw_title_background();
-    draw_direct_rectangle(108, 18, 424, 324, COLOR_PANEL_BORDER);
-    draw_direct_rectangle(112, 22, 416, 316, COLOR_PANEL_BACKGROUND);
+    draw_nine_patch(&generated_runtime_nine_patch_system_window, 108, 18, 424, 324, NINE_PATCH_DRAW);
     draw_direct_runtime_text_centered(
         34, world_ui_text(GENERATED_UI_TEXT_SELECT_LANGUAGE),
         COLOR_ACCENT_GOLD);
@@ -2552,9 +2592,7 @@ void platform_render_name_entry(const struct world_state *world)
         name_glyphs[name.glyph_count++] = byte == ' ' ? -1 : byte;
     }
     draw_title_background();
-    set_blending_mode(0x20);
-    draw_direct_rectangle(32, 14, 576, 332, COLOR_PANEL_BORDER);
-    draw_direct_rectangle(36, 18, 568, 324, COLOR_PANEL_BACKGROUND);
+    draw_nine_patch(&generated_runtime_nine_patch_system_window, 32, 14, 576, 332, NINE_PATCH_DRAW);
     draw_direct_runtime_text_centered(28, world_ui_text(GENERATED_UI_TEXT_ENTER_NAME), COLOR_ACCENT_GOLD);
     if (name_entry_portrait != 0) {
         draw_direct_frame_native(name_entry_portrait, 75, 35);
@@ -2604,7 +2642,7 @@ void platform_render_name_entry(const struct world_state *world)
 void platform_render_pause_menu(int selected, int storage_result)
 {
     displayed_achievement_selection = -1;
-    draw_menu_panel();
+    draw_nine_patch(&generated_runtime_nine_patch_system_window, 108, 28, 424, 304, NINE_PATCH_DRAW);
     draw_direct_runtime_text_centered(
         58, world_ui_text(GENERATED_UI_TEXT_GAME_PAUSED), COLOR_ACCENT_GOLD);
     draw_menu_option(92, world_ui_text(GENERATED_UI_TEXT_CONTINUE),
@@ -2637,8 +2675,7 @@ void platform_render_achievements(int selected)
     if (first < 0)
         first = 0;
     draw_command_count = 0;
-    record_solid_rect(30, 12, 580, 336, COLOR_PANEL_BORDER);
-    record_solid_rect(34, 16, 572, 328, COLOR_PANEL_BACKGROUND);
+    draw_nine_patch(&generated_runtime_nine_patch_system_window, 30, 12, 580, 336, NINE_PATCH_RECORD);
     record_runtime_text((DISPLAY_WIDTH - direct_runtime_text_width(heading)) / 2, 24,
                         560, 52, heading, COLOR_ACCENT_GOLD);
     for (index = 0; index < GENERATED_RUNTIME_ACHIEVEMENT_COUNT; ++index) {
@@ -2682,9 +2719,7 @@ void platform_render_slot_menu(int from_title, int saving, int selected,
         return;
     if (from_title)
         draw_title_background();
-    set_blending_mode(0x20);
-    draw_direct_rectangle(36, 6, 568, 348, COLOR_PANEL_BORDER);
-    draw_direct_rectangle(40, 10, 560, 340, COLOR_PANEL_BACKGROUND);
+    draw_nine_patch(&generated_runtime_nine_patch_system_window, 36, 6, 568, 348, NINE_PATCH_DRAW);
     draw_direct_runtime_text_centered(
         28, world_ui_text(saving ? GENERATED_UI_TEXT_SAVE_GAME
                                   : GENERATED_UI_TEXT_LOAD_GAME),
@@ -2694,7 +2729,7 @@ void platform_render_slot_menu(int from_title, int saving, int selected,
         int used = slot_states[slot] == PLATFORM_SAVE_SLOT_USED &&
                    save_slot_preview_valid[slot];
         draw_direct_rectangle(58, y, 524, 62,
-                              slot == selected ? COLOR_PANEL_BORDER : COLOR_SLOT_EMPTY_BORDER);
+                              slot == selected ? COLOR_SLOT_SELECTED_BORDER : COLOR_SLOT_EMPTY_BORDER);
         draw_direct_rectangle(60, y + 2, 520, 58,
                               slot == selected ? COLOR_SLOT_SELECTED_BACKGROUND :
                               COLOR_SLOT_BACKGROUND);

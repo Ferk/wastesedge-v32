@@ -27,7 +27,7 @@ def main():
     compiler = shlex.split(os.environ.get("CC", "cc"))
     flags = ["-std=c11", "-UNDEBUG", "-Isrc", "-Igenerated"]
     sources = ["src/engine/world.c", "src/engine/achievements.c", "src/engine/savegame.c",
-               "src/ui/achievements.c", "src/ui/notice.c", "src/ui/text_layout.c",
+               "src/ui/achievements.c", "src/ui/notice.c", "src/ui/nine_patch.c", "src/ui/text_layout.c",
                "src/ui/virtual_keyboard.c", "generated/content_data.c", "generated/content_scene_data.c"]
     failures = []
     with tempfile.TemporaryDirectory(prefix="wastesedge-tests-") as directory:
