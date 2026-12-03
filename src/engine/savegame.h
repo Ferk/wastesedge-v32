@@ -11,5 +11,6 @@ int savegame_encode(const struct world_state *world, int *words, int capacity);
 int savegame_decode(struct world_state *world, const int *words, int word_count);
 unsigned int savegame_checksum(const int *words, int word_count);
 unsigned int savegame_content_fingerprint(void);
+int savegame_accepts_fingerprint(unsigned int fingerprint);
 
 #endif

@@ -991,21 +991,26 @@ void platform_play_ui_sound(int sound)
     play_channel(UI_SOUND_CHANNEL);
 }
 
-void platform_update_audio(const struct world_state *world)
+/* Apply authored cues, then advance only completed gameplay music. */
+void platform_update_audio(struct world_state *world)
 {
+    int next_track;
     if (applied_ui_sound_revision != world->ui_sound_revision) {
         applied_ui_sound_revision = world->ui_sound_revision;
         platform_play_ui_sound(world->ui_sound);
     }
     if (world->music_track < 0 || world->music_track >= generated_runtime_music_count)
         return;
-    /* A revision represents an authored request to begin a track. Do not use
-     * the channel's stopped state as another request: one-shot cues naturally
-     * reach that state and must remain silent until a script selects music. */
-    if (applied_music_revision == world->music_revision)
-        return;
-    applied_music_revision = world->music_revision;
-    platform_play_music_track(world->music_track);
+    if (applied_music_revision != world->music_revision) {
+        applied_music_revision = world->music_revision;
+        platform_play_music_track(world->music_track);
+    } else if (active_music_track >= 0 && get_channel_state(MUSIC_CHANNEL) == channel_stopped) {
+        next_track = world_gameplay_music_finished(world, active_music_track);
+        if (next_track >= 0) {
+            applied_music_revision = world->music_revision;
+            platform_play_music_track(next_track);
+        }
+    }
 }
 
 void platform_stop_audio(void)
@@ -2031,7 +2036,7 @@ int platform_query_save_slots(int slot_states[PLATFORM_SAVE_SLOT_COUNT])
         word_count = card_read_word(offset + 3);
         if (card_read_word(offset + 1) < SAVEGAME_MINIMUM_VERSION ||
             card_read_word(offset + 1) > SAVEGAME_FORMAT_VERSION ||
-            (unsigned int)card_read_word(offset + 2) != savegame_content_fingerprint() ||
+            !savegame_accepts_fingerprint((unsigned int)card_read_word(offset + 2)) ||
             word_count <= 0 || word_count > SAVEGAME_MAX_WORDS) {
             slot_states[slot] = PLATFORM_SAVE_SLOT_INVALID;
             continue;
@@ -2106,7 +2111,7 @@ int platform_load_slot(struct world_state *world, int slot)
         return PLATFORM_STORAGE_EMPTY_SLOT;
     if (card_read_word(offset + 1) < SAVEGAME_MINIMUM_VERSION ||
         card_read_word(offset + 1) > SAVEGAME_FORMAT_VERSION ||
-        (unsigned int)card_read_word(offset + 2) != savegame_content_fingerprint())
+        !savegame_accepts_fingerprint((unsigned int)card_read_word(offset + 2)))
         return PLATFORM_STORAGE_INCOMPATIBLE_SAVE;
     word_count = card_read_word(offset + 3);
     if (word_count <= 0 || word_count > SAVEGAME_MAX_WORDS)

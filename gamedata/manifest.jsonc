@@ -52,6 +52,12 @@
     "achievements": "Achievements"
   },
   "title_music": "title_theme",
+  "gameplay_music": {
+    "rotation": ["redwyne_theme", "wastes_edge_variation"],
+    "override_scene": "redwyne_silverhair_room",
+    "override_track": "wastes_edge_silverhair"
+  },
+  "save_compatible_appended_music": ["wastes_edge_silverhair", "wastes_edge_variation"],
   "ui_sounds": {
     "move": "ui_switch",
     "confirm": "ui_select"

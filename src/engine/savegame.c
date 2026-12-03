@@ -61,6 +61,14 @@ unsigned int savegame_content_fingerprint(void)
     return value;
 }
 
+/* Accept older content IDs when the compiler verified an append-only change. */
+int savegame_accepts_fingerprint(unsigned int fingerprint)
+{
+    return fingerprint == savegame_content_fingerprint() ||
+           (generated_runtime_previous_save_fingerprint != 0 &&
+            fingerprint == generated_runtime_previous_save_fingerprint);
+}
+
 unsigned int savegame_checksum(const int *words, int word_count)
 {
     unsigned int hash = 2166136261u;
@@ -297,7 +305,7 @@ int savegame_decode(struct world_state *world, const int *words, int word_count)
 
     version = read_word(&reader);
     if (version < SAVEGAME_MINIMUM_VERSION || version > SAVEGAME_FORMAT_VERSION ||
-        (unsigned int)read_word(&reader) != savegame_content_fingerprint() ||
+        !savegame_accepts_fingerprint((unsigned int)read_word(&reader)) ||
         read_word(&reader) != GENERATED_RUNTIME_ENTITY_COUNT ||
         read_word(&reader) != GENERATED_RUNTIME_FLAG_COUNT ||
         read_word(&reader) != GENERATED_RUNTIME_STATEFUL_SCENERY_COUNT ||

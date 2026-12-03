@@ -1668,6 +1668,24 @@ static void advance_past_player_lines(struct world_state *world)
     close_dialogue(world);
 }
 
+/* Choose the next gameplay track while keeping the rotation in the saved world. */
+int world_gameplay_music_finished(struct world_state *world, int finished_track)
+{
+    const struct generated_gameplay_music *music = &generated_runtime_gameplay_music;
+    if (music->first < 0 ||
+        (world->music_track != music->first && world->music_track != music->second) ||
+        (finished_track != world->music_track && finished_track != music->override_track) ||
+        world_dialogue_is_cutscene(world))
+        return -1;
+
+    if (world->scene_index == music->override_scene)
+        return music->override_track;
+
+    world->music_track = world->music_track == music->first ? music->second : music->first;
+    ++world->music_revision;
+    return world->music_track;
+}
+
 /* Report whether the open dialogue must run in the paused cutscene player. */
 int world_dialogue_is_cutscene(const struct world_state *world)
 {

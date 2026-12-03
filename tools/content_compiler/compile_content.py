@@ -996,6 +996,35 @@ def collect_audio(paths: list[Path], game_root: Path) -> list[dict[str, object]]
     return collect_audio_entries(paths, game_root, "tracks", "music track", True)
 
 
+def gameplay_music_settings(raw_settings: object, music: list[dict[str, object]],
+                            scene_ids: list[str]) -> tuple[int, int, int, int]:
+    """Resolve the two normal tracks and a scene-specific completion override."""
+    if raw_settings is None:
+        return -1, -1, -1, -1
+    settings = expect(raw_settings, dict, "manifest gameplay_music")
+    rotation = expect(settings.get("rotation"), list, "manifest gameplay_music rotation")
+    if len(rotation) != 2:
+        raise ContentError("manifest gameplay_music rotation must contain two tracks")
+    track_ids = [identifier(track, "gameplay music track")
+                 for track in [*rotation, settings.get("override_track")]]
+    track_indices = {track["id"]: index for index, track in enumerate(music)}
+    if len(set(track_ids)) != 3 or any(track not in track_indices for track in track_ids):
+        raise ContentError("manifest gameplay_music requires three distinct, known tracks")
+    first, second, override = (track_indices[track] for track in track_ids)
+    if any(music[index]["loop"] for index in (first, second, override)):
+        raise ContentError("manifest gameplay_music tracks must not loop")
+    scene = identifier(settings.get("override_scene"), "gameplay music override scene")
+    if scene not in scene_ids:
+        raise ContentError(f"manifest gameplay_music refers to unknown scene {scene!r}")
+    return first, second, scene_ids.index(scene), override
+
+
+def content_digest(content_ids: dict) -> str:
+    """Fingerprint the ordered IDs used in save payloads."""
+    canonical = json.dumps(content_ids, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def collect_effects(paths: list[Path], game_root: Path) -> list[dict[str, object]]:
     """Collect authored short sound effects from the same audio documents."""
     return collect_audio_entries(paths, game_root, "effects", "sound effect", False)
@@ -4153,6 +4182,11 @@ extern const int generated_runtime_title_cutscene;
 extern const char generated_runtime_game_title[];
 extern const char generated_runtime_default_player_name[];
 extern const int generated_runtime_title_music;
+struct generated_gameplay_music {
+    int first, second, override_scene, override_track;
+};
+extern const struct generated_gameplay_music generated_runtime_gameplay_music;
+extern const unsigned int generated_runtime_previous_save_fingerprint;
 extern const int generated_runtime_save_signature[20];
 extern const int generated_runtime_save_magic;
 extern const struct generated_runtime_dialogue generated_runtime_dialogues[];
@@ -4261,7 +4295,8 @@ def runtime_source(scenes: list[dict[str, object]], visuals: list[dict[str, obje
                    nine_patches: dict[str, dict],
                    cutscene_images: list[dict[str, object]],
                    new_game_cutscene: int, title_cutscene: int, game_title: str,
-                   title_music: int, save_signature: list[int],
+                   title_music: int, gameplay_music: tuple[int, int, int, int],
+                   previous_save_fingerprint: int, save_signature: list[int],
                    save_magic: int, achievements: list[dict], achievement_locked: dict | None,
                    achievement_events: list[tuple]) -> str:
     resource_index = {path: index for index, path in enumerate(resources)}
@@ -4773,6 +4808,10 @@ def runtime_source(scenes: list[dict[str, object]], visuals: list[dict[str, obje
     lines.append("const char generated_runtime_default_player_name[] = " +
                  json.dumps(localization["default_player_name"]) + ";")
     lines.append(f"const int generated_runtime_title_music = {title_music};")
+    lines.append("const struct generated_gameplay_music generated_runtime_gameplay_music = "
+                 "{ %d, %d, %d, %d };" % gameplay_music)
+    lines.append(f"const unsigned int generated_runtime_previous_save_fingerprint = "
+                 f"{previous_save_fingerprint}u;")
     lines.append("const int generated_runtime_save_signature[20] = { " +
                  ", ".join(str(value) for value in save_signature) + " };")
     lines.append(f"const int generated_runtime_save_magic = {save_magic};")
@@ -5011,8 +5050,17 @@ def compile_content(project_root: Path) -> None:
                "schedules": sorted(schedules),
                "cutscene_images": sorted(cutscene_image_ids),
                "languages": [str(language["id"]) for language in languages]}
-    canonical = json.dumps(ordered, separators=(",", ":"), sort_keys=True)
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    digest = content_digest(ordered)
+    gameplay_music = gameplay_music_settings(manifest.get("gameplay_music"), music, ordered["scenes"])
+    appended_music = expect(manifest.get("save_compatible_appended_music", []), list,
+                            "manifest save_compatible_appended_music")
+    previous_save_fingerprint = 0
+    if appended_music:
+        # Older saves remain valid only when their track indices are a prefix.
+        if ordered["music"][-len(appended_music):] != appended_music:
+            raise ContentError("save_compatible_appended_music must be the trailing music IDs in order")
+        previous_ids = dict(ordered, music=ordered["music"][:-len(appended_music)])
+        previous_save_fingerprint = int(content_digest(previous_ids)[:8], 16)
     output_root = project_root / "generated"
     materialize_audio(music + effects, game_root, output_root)
     materialize_background_chunks(runtime_scenes, game_root, output_root)
@@ -5096,7 +5144,8 @@ def compile_content(project_root: Path) -> None:
         runtime_schedule_data,
         title_background, title_logo, ui_icons, nine_patches, cutscene_images,
         new_game_cutscene, title_cutscene, game_title,
-        title_music, save_signature, save_magic, achievements, achievement_locked, achievement_events))
+        title_music, gameplay_music, previous_save_fingerprint,
+        save_signature, save_magic, achievements, achievement_locked, achievement_events))
     source_textures = [path for path in runtime_resources if not path.startswith(GENERATED_RESOURCE_PREFIX)]
     generated_textures = [path.removeprefix(GENERATED_RESOURCE_PREFIX) for path in runtime_resources if path.startswith(GENERATED_RESOURCE_PREFIX)]
     cmake_lists = {

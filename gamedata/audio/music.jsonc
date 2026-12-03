@@ -36,7 +36,7 @@
       // keeping enough audio-ROM capacity for the rest of the soundtrack.
       "sample_rate": 11025,
       "volume": 0.5,
-      "loop": true
+      "loop": false
     },
     {
       "id": "extro_confession",
@@ -62,6 +62,22 @@
     {
       "id": "extro_credits",
       "source": "assets/audio/extro_credits.ogg",
+      "sample_rate": 11025,
+      "volume": 0.5,
+      "loop": false
+    },
+    {
+      // Original at-demo-6.ogg from Waste's Edge 0.3.8.
+      "id": "wastes_edge_variation",
+      "source": "assets/audio/wastes_edge_variation.ogg",
+      "sample_rate": 11025,
+      "volume": 0.5,
+      "loop": false
+    },
+    {
+      // Original at-demo-7.ogg from Waste's Edge 0.3.8.
+      "id": "wastes_edge_silverhair",
+      "source": "assets/audio/wastes_edge_silverhair.ogg",
       "sample_rate": 11025,
       "volume": 0.5,
       "loop": false
