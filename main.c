@@ -1,4 +1,5 @@
 /* Application states for startup, naming, gameplay, cutscenes and save menus. */
+#include "content_ids.h"
 #include "engine/world.h"
 #include "engine/achievements.h"
 #include "ui/achievements.h"
@@ -203,8 +204,17 @@ int main(void)
                                    platform_cutscene_node(), -1);
             if (platform_update_cutscene(&actions)) {
                 if (cutscene_from_world) {
+                    int finished_credits = world.dialogue == GENERATED_DIALOGUE_EXTRO_CREDITS;
                     world_finish_cutscene(&world, platform_cutscene_node());
-                    if (world_dialogue_is_cutscene(&world)) {
+                    if (finished_credits) {
+                        platform_invalidate_world();
+                        platform_stop_audio();
+                        storage_result = platform_query_save_slots(slot_states);
+                        menu_choice = 0;
+                        cutscene_from_world = 0;
+                        mode = APPLICATION_TITLE;
+                        platform_play_music_track(generated_runtime_title_music);
+                    } else if (world_dialogue_is_cutscene(&world)) {
                         begin_world_cutscene(&world);
                     } else {
                         platform_invalidate_world();

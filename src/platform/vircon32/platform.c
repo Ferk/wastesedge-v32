@@ -64,6 +64,7 @@
 #define SAVE_PREVIEW_SIZE 60
 #define WALK_ANIMATION_SLOWDOWN 2
 #define CUTSCENE_RANGE_CATCH_UP_STEP 8
+#define CUTSCENE_SCROLL_FAST_STEP 4
 #define ACHIEVEMENT_NOTICE_TEXT_WIDTH 220
 #define ACHIEVEMENT_NOTICE_PADDING 4
 #define ACHIEVEMENT_NOTICE_ICON_GAP 6
@@ -1283,13 +1284,17 @@ int platform_update_cutscene(const struct world_actions *actions)
         return 0;
     }
     if (node->hold_at_end) {
-        if (actions->interact_pressed || actions->cancel_pressed ||
-            actions->menu_pressed) {
-            cinematic_node_frame = node->auto_advance_frames;
-            cinematic_visible_glyphs = text->glyph_count;
-        } else if (cinematic_node_frame < node->auto_advance_frames) {
-            ++cinematic_node_frame;
-            ++cinematic_sequence_frame;
+        int fast_scroll = node->cutscene_text_mode == GENERATED_CUTSCENE_TEXT_SCROLL &&
+                          gamepad_button_a() > 0;
+        if (actions->interact_pressed && !fast_scroll)
+            return advance_cinematic_node();
+        remaining = node->auto_advance_frames - cinematic_node_frame;
+        if (remaining > 0) {
+            int step = fast_scroll ? CUTSCENE_SCROLL_FAST_STEP : 1;
+            if (step > remaining)
+                step = remaining;
+            cinematic_node_frame += step;
+            cinematic_sequence_frame += step;
         }
         update_cinematic_music(node);
         return 0;

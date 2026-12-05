@@ -1228,7 +1228,9 @@ to restart for every node.
 The cutscene text `mode` may be `none`, `bubble`, `typeover`, or `scroll`.
 `rate` is frames per revealed glyph for typeover text and frames per vertical
 pixel for scrolling text. A scroll can be frozen at its authored final frame
-with the node-level `hold_at_end` field. A node's `cutscene_text` object accepts
+with the node-level `hold_at_end` field. Holding A speeds up a held scroll,
+and X advances it. Confirm advances other held cutscene nodes.
+A node's `cutscene_text` object accepts
 the same fields as the presentation-level `text` object and may additionally
 set `hold_frames`. This lets one cutscene mix narration, positioned speech
 balloons, and scrolling text without adding game-specific renderer branches.
