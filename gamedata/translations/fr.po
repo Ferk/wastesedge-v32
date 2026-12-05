@@ -8129,3 +8129,7 @@ msgstr "Emplacement"
 #. Vircon32 interface.
 msgid "Title"
 msgstr "Titre"
+
+#. Vircon32 dialogue. Banec ends the conversation with Jelom.
+msgid "Nothing yet. I'll come back when I know more."
+msgstr "Rien pour l'instant. Je reviendrai quand j'en saurai plus."

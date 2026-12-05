@@ -1285,7 +1285,7 @@ int main(void)
         }
     }
     assert(jelom_question_node != 0);
-    assert(jelom_question_node->choice_count == 4);
+    assert(jelom_question_node->choice_count == 5);
     assert(jelom_question_node->choices[0].condition_count == 2);
     assert(jelom_question_node->choices[1].condition_count == 2);
     assert(jelom_question_node->choices[2].condition_count == 2);
@@ -1312,11 +1312,15 @@ int main(void)
     world.flags[packed_gems_flag] = 1;
     assert(world_dialogue_choice_count(&world) == 3);
 
-    /* Confirmed singing hides the earlier leads; a prior refusal enables the retry. */
+    /* With singing confirmed, offer a farewell until a prior refusal enables the retry. */
     world.flags[jelom_question_node->choices[0].conditions[0].flag] = 2;
-    assert(world_dialogue_choice_count(&world) == 0);
+    assert(world_dialogue_choice_count(&world) == 1);
+    assert(strcmp(world_dialogue_choice_at(&world, 0),
+                  "Nothing yet. I'll come back when I know more.") == 0);
     world.flags[jelom_question_node->choices[0].conditions[1].flag] = 1;
     assert(world_dialogue_choice_count(&world) == 1);
+    assert(strcmp(world_dialogue_choice_at(&world, 0),
+                  "Did you know that Talan left his post during the night of the theft?") == 0);
 
     oliver_dialogue = &generated_runtime_dialogues[GENERATED_DIALOGUE_OLIVER_START];
     {

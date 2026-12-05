@@ -8383,3 +8383,7 @@ msgstr "Pero Lady Frostbloom ha oído algo fuera de la posada también."
 #. Original Lucia witness variant.
 msgid "But both Lady Silverhair and Lady Frostbloom have heard something outside the inn as well."
 msgstr "Pero tanto Lady Silverhair como Lady Frostbloom han oído algo fuera de la posada también."
+
+#. Vircon32 dialogue. Banec ends the conversation with Jelom.
+msgid "Nothing yet. I'll come back when I know more."
+msgstr "Nada por ahora. Volveré cuando sepa algo más."

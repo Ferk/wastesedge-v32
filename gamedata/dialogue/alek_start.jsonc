@@ -247,7 +247,7 @@
         },
         {
           "text": "What is your business here, then?",
-          "next": "business_answer"
+          "next": "initial_business_answer"
         },
         {
           "when": {

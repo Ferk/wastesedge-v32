@@ -7968,3 +7968,7 @@ msgstr "Plats"
 #. Vircon32 interface.
 msgid "Title"
 msgstr "Titel"
+
+#. Vircon32 dialogue. Banec ends the conversation with Jelom.
+msgid "Nothing yet. I'll come back when I know more."
+msgstr "Inget än. Jag kommer tillbaka när jag vet mer."

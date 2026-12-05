@@ -350,6 +350,16 @@
             "not_equals": 2
           },
           "next": "ask_night"
+        },
+        {
+          "when": {
+            "all": [
+              { "flag": "know_talan_singing", "equals": 2 },
+              { "flag": "jelom_not_convinced", "not_equals": 1 },
+              { "flag": "know_olivers_noise", "not_equals": 1 }
+            ]
+          },
+          "next": "nothing_yet"
         }
       ]
     },
@@ -442,6 +452,15 @@
             "not_equals": 2
           },
           "next": "ask_night"
+        },
+        {
+          "when": {
+            "all": [
+              { "flag": "know_talan_singing", "equals": 2 },
+              { "flag": "jelom_not_convinced", "not_equals": 1 }
+            ]
+          },
+          "next": "nothing_yet"
         }
       ]
     },
@@ -918,6 +937,12 @@
           "next": "jelom_asks_talan"
         }
       ]
+    },
+    {
+      "id": "nothing_yet",
+      "speaker": "player",
+      "text": "Nothing yet. I'll come back when I know more.",
+      "end": true
     }
   ]
 }
