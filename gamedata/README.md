@@ -10,6 +10,9 @@ build time into the compact resources used by the Vircon32 ROM; never edit
   game data; `translations/` contains editable gettext `.po` catalogs.
 - `assets/world/` contains scenery, props, and effects; `assets/actors/`
   contains character frames.
+- Organize artwork in `assets/world/` by purpose under `interior/`,
+  `exterior/`, `terrain/`, or `markers/`. Tilesets can reference the same image
+  from any room.
 - `manifest.jsonc` lists the content compiled into the game.
 
 `ui_nine_patches` defines named window skins. Each entry points to a PNG
