@@ -282,6 +282,8 @@ static void enter_dialogue_node(struct world_state *world, int node_index)
     const struct generated_runtime_dialogue *dialogue;
     const struct generated_runtime_dialogue_node *node;
     world->dialogue_node = node_index;
+    ++world->dialogue_revision;
+    ++world->visual_revision;
     world->dialogue_auto_frame = 0;
     if (world->dialogue < 0 || world->dialogue >= generated_runtime_dialogue_count)
         return;
@@ -314,6 +316,15 @@ static void emit_ui_sound(struct world_state *world, int sound)
 {
     world->ui_sound = sound;
     ++world->ui_sound_revision;
+}
+
+/* Commit the visible response selected by either input path. */
+void world_select_dialogue_choice(struct world_state *world, int choice)
+{
+    if (choice != world->dialogue_choice) {
+        world->dialogue_choice = choice;
+        emit_ui_sound(world, WORLD_UI_SOUND_MOVE);
+    }
 }
 
 static void apply_dialogue_choice(struct world_state *world,
@@ -1736,6 +1747,7 @@ void world_initialize(struct world_state *world)
     world->dialogue = -1;
     world->dialogue_node = 0;
     world->dialogue_choice = 0;
+    world->dialogue_revision = 0;
     world->dialogue_actor = -1;
     world->dialogue_auto_frame = 0;
     for (index = 0; index < GENERATED_RUNTIME_ENTITY_STORAGE_COUNT; ++index) {
@@ -1939,13 +1951,12 @@ void world_update(struct world_state *world, const struct world_actions *actions
             return;
         }
         if (choice_count > 0 && actions->choice_move != 0) {
-            world->dialogue_choice += actions->choice_move;
-            if (world->dialogue_choice < 0)
-                world->dialogue_choice = choice_count - 1;
-            if (world->dialogue_choice >= choice_count)
-                world->dialogue_choice = 0;
-            if (choice_count > 1)
-                emit_ui_sound(world, WORLD_UI_SOUND_MOVE);
+            int choice = world->dialogue_choice + actions->choice_move;
+            if (choice < 0)
+                choice = choice_count - 1;
+            if (choice >= choice_count)
+                choice = 0;
+            world_select_dialogue_choice(world, choice);
         }
         if (actions->interact_pressed ||
             (actions->cancel_pressed && world_dialogue_presentation(world) ==

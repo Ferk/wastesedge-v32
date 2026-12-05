@@ -888,11 +888,12 @@ Names and text support the manifest's `$name` player-name substitution.
 The renderer word-wraps text; keep paragraphs reasonably
 short and test long choices on the console-sized UI.
 Normal dialogue panels grow for their content up to the available screen
-height. When the prompt and choices do not fit, they share a scrolling area:
-moving between choices scrolls the content to keep the focused response
-in view. A line without choices has no independent scroll control, and a
-single response taller than the viewport can still be clipped. Split long
-lines into nodes and check translations at the console display size.
+height. An overflowing text-only panel scrolls one wrapped line per
+D-pad Up/Down press. With choices, the prompt and responses share a viewport.
+Up/Down scrolls by two lines when needed and moves selection once the relevant
+edge of the next response is visible. The current response stays selected
+while its remaining lines scroll into view. Up from the first response
+returns to the prompt. Test long translated text at the console display size.
 
 === Nodes and flow
 

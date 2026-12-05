@@ -114,6 +114,8 @@ int main(void)
                     simulation_frame += update_count;
                 }
                 for (update = 0; update < update_count; ++update) {
+                    if (actions.choice_move || actions.interact_pressed)
+                        platform_handle_dialogue_input(&world, &actions);
                     world_update(&world, &actions);
                     if (world_dialogue_is_cutscene(&world)) {
                         begin_world_cutscene(&world);

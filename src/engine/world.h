@@ -109,6 +109,7 @@ struct world_state {
     int dialogue;
     int dialogue_node;
     int dialogue_choice;
+    int dialogue_revision;
     int dialogue_actor;
     int dialogue_auto_frame;
     unsigned char dialogue_used[GENERATED_RUNTIME_DIALOGUE_USED_STORAGE_COUNT];
@@ -143,6 +144,7 @@ struct world_state {
 void world_initialize(struct world_state *world);
 void world_seed_random(struct world_state *world, int seed);
 void world_update(struct world_state *world, const struct world_actions *actions);
+void world_select_dialogue_choice(struct world_state *world, int choice);
 int world_gameplay_music_finished(struct world_state *world, int finished_track);
 /* Store a CP-1252 name (up to 20 characters) and activate it for text display. */
 void world_set_player_name(struct world_state *world, const char *name);

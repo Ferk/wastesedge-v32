@@ -7,6 +7,7 @@
 #include "ui/achievements.h"
 #include "ui/virtual_keyboard.h"
 #include "ui/notice.h"
+#include "ui/dialogue_scroll.h"
 #include "ui/nine_patch.h"
 #include "ui/text_layout.h"
 
@@ -28,6 +29,10 @@
 #define DIALOG_PORTRAIT_CHOICE_MIN_OFFSET 66
 #define DIALOG_CHOICE_MIN_OFFSET 94
 #define DIALOG_PORTRAIT_MIN_CONTENT_BOTTOM 92
+#define DIALOG_CONTENT_TOP 44
+#define DIALOG_CONTENT_BOTTOM 10
+#define DIALOG_CHOICE_X (DIALOG_X + 36)
+#define DIALOG_CHOICE_WIDTH (DIALOG_WIDTH - 70)
 #define SPEECH_MAX_TEXT_WIDTH 300
 #define SPEECH_PADDING_X 6
 #define SPEECH_PADDING_Y 3
@@ -116,6 +121,7 @@ static float draw_command_scale_y[MAX_DRAW_COMMANDS];
 static int prepared_dialogue = -1;
 static int prepared_node;
 static int prepared_choice;
+static int prepared_dialogue_revision;
 static int prepared_frame_valid;
 static int prepared_is_dialogue;
 static const struct generated_runtime_scene *prepared_scene;
@@ -131,9 +137,12 @@ static int prepared_visual_revision;
 static int displayed_dialogue = -1;
 static int displayed_node;
 static int displayed_choice;
+static int displayed_dialogue_revision;
 static int dialogue_scroll_dialogue = -1;
 static int dialogue_scroll_node = -1;
-static int dialogue_content_scroll;
+static int dialogue_scroll_revision;
+static int dialogue_scroll_overflow;
+static struct ui_dialogue_scroll dialogue_scroll;
 static const struct generated_runtime_scene *displayed_scene;
 static int displayed_player_x;
 static int displayed_player_y;
@@ -435,79 +444,174 @@ static void record_runtime_text_centered_lines(
     }
 }
 
+struct dialogue_panel_layout {
+    int text_x, height, viewport, content_height;
+    int choice_count, choice_offset;
+    struct ui_dialogue_span first, current, target;
+};
+
+/* Measure the same wrapped content for rendering and input. */
+static void measure_dialogue_panel(const struct world_state *world,
+                                   struct dialogue_panel_layout *layout,
+                                   int current_choice, int target_choice)
+{
+    const struct generated_runtime_dialogue_speaker *speaker = world_dialogue_speaker(world);
+    int has_portrait = speaker != 0 && speaker->portrait.texture >= 0;
+    int speech_width, speech_height;
+    int index, option_top;
+    struct ui_dialogue_span empty = { 0, 0 };
+
+    layout->text_x = DIALOG_X + (has_portrait ? DIALOG_PORTRAIT_X + DIALOG_PORTRAIT_SIZE +
+                                 DIALOG_PORTRAIT_TEXT_GAP : 24);
+    ui_measure_text(world_dialogue_display(world), DIALOG_X + DIALOG_WIDTH - 20 - layout->text_x,
+                    &speech_width, &speech_height);
+    layout->choice_count = world_dialogue_choice_count(world);
+    layout->choice_offset = speech_height + DIALOG_CONTENT_BOTTOM;
+    layout->content_height = speech_height;
+    layout->first = empty;
+    layout->current = empty;
+    layout->target = empty;
+
+    if (layout->choice_count > 0) {
+        int minimum_offset = has_portrait ? DIALOG_PORTRAIT_CHOICE_MIN_OFFSET
+                                          : DIALOG_CHOICE_MIN_OFFSET;
+        if (layout->choice_offset < minimum_offset)
+            layout->choice_offset = minimum_offset;
+        option_top = layout->choice_offset;
+        for (index = 0; index < layout->choice_count; ++index) {
+            struct ui_dialogue_span span;
+            int width, height;
+            ui_measure_text(world_dialogue_choice_display(world, index), DIALOG_CHOICE_WIDTH,
+                            &width, &height);
+            span.top = option_top;
+            span.bottom = option_top + height;
+            if (index == 0)
+                layout->first = span;
+            if (index == current_choice)
+                layout->current = span;
+            if (index == target_choice)
+                layout->target = span;
+            option_top = span.bottom + DIALOG_CHOICE_GAP;
+        }
+        layout->content_height = option_top - DIALOG_CHOICE_GAP;
+    }
+
+    layout->height = DIALOG_CONTENT_TOP + layout->content_height + DIALOG_CONTENT_BOTTOM;
+    if (has_portrait && layout->height < DIALOG_PORTRAIT_MIN_CONTENT_BOTTOM + DIALOG_CONTENT_BOTTOM)
+        layout->height = DIALOG_PORTRAIT_MIN_CONTENT_BOTTOM + DIALOG_CONTENT_BOTTOM;
+    if (layout->height > DIALOG_MAX_HEIGHT)
+        layout->height = DIALOG_MAX_HEIGHT;
+    layout->viewport = layout->height - DIALOG_CONTENT_TOP - DIALOG_CONTENT_BOTTOM;
+}
+
+/* Track each passage occurrence, including a return to the same node. */
+static int dialogue_scroll_matches(const struct world_state *world)
+{
+    return dialogue_scroll_dialogue == world->dialogue &&
+           dialogue_scroll_node == world->dialogue_node &&
+           dialogue_scroll_revision == world->dialogue_revision;
+}
+
+/* Open overflowing dialogue at the top and clamp after any content change. */
+static void sync_dialogue_scroll(const struct world_state *world,
+                                 const struct dialogue_panel_layout *layout)
+{
+    int maximum = layout->content_height - layout->viewport;
+    if (!dialogue_scroll_matches(world)) {
+        dialogue_scroll_dialogue = world->dialogue;
+        dialogue_scroll_node = world->dialogue_node;
+        dialogue_scroll_revision = world->dialogue_revision;
+        ui_dialogue_scroll_begin(&dialogue_scroll, layout->viewport,
+                                 generated_runtime_line_height, layout->first);
+    }
+    dialogue_scroll_overflow = maximum > 0;
+    if (!dialogue_scroll_overflow) {
+        dialogue_scroll.offset = 0;
+        dialogue_scroll.choice = world_dialogue_choice_selected(world);
+    } else {
+        if (dialogue_scroll.offset > maximum)
+            dialogue_scroll.offset = maximum;
+        if (dialogue_scroll.choice >= layout->choice_count)
+            dialogue_scroll.choice = layout->choice_count - 1;
+    }
+}
+
+/* Short panels still use the world's normal choice navigation. */
+static int dialogue_display_choice(const struct world_state *world)
+{
+    if (dialogue_scroll_matches(world) && dialogue_scroll_overflow)
+        return dialogue_scroll.choice;
+    return world_dialogue_choice_selected(world);
+}
+
+/* Route D-pad edges through overflow navigation before the world confirms a response. */
+void platform_handle_dialogue_input(struct world_state *world, struct world_actions *actions)
+{
+    struct dialogue_panel_layout layout;
+    int direction = actions->choice_move;
+    int current_choice;
+    int previous_offset, previous_choice;
+
+    if (!world_dialogue_is_open(world) ||
+        world_dialogue_presentation(world) != GENERATED_DIALOGUE_PRESENTATION_PANEL)
+        return;
+
+    current_choice = dialogue_scroll_matches(world) ? dialogue_scroll.choice : -1;
+    measure_dialogue_panel(world, &layout, current_choice, current_choice + direction);
+    sync_dialogue_scroll(world, &layout);
+    if (layout.content_height <= layout.viewport)
+        return;
+
+    previous_offset = dialogue_scroll.offset;
+    previous_choice = dialogue_scroll.choice;
+    if (direction != 0) {
+        if (dialogue_scroll.choice != current_choice)
+            measure_dialogue_panel(world, &layout, dialogue_scroll.choice,
+                                   dialogue_scroll.choice + direction);
+        ui_dialogue_scroll_move(&dialogue_scroll, direction, layout.viewport,
+                                layout.content_height, generated_runtime_line_height,
+                                layout.choice_count, layout.current, layout.target);
+        actions->choice_move = 0;
+        if (dialogue_scroll.choice >= 0)
+            world_select_dialogue_choice(world, dialogue_scroll.choice);
+        if (previous_offset != dialogue_scroll.offset || previous_choice != dialogue_scroll.choice)
+            ++world->visual_revision;
+    }
+
+    if (layout.choice_count > 0) {
+        if (dialogue_scroll.choice < 0 || displayed_dialogue != world->dialogue ||
+            displayed_node != world->dialogue_node ||
+            displayed_dialogue_revision != world->dialogue_revision ||
+            displayed_choice != dialogue_scroll.choice) {
+            actions->interact_pressed = 0;
+        } else if (actions->interact_pressed) {
+            world_select_dialogue_choice(world, dialogue_scroll.choice);
+        }
+    }
+}
+
+/* Draw the prompt and choices in their shared, clipped viewport. */
 static void record_dialogue_panel(const struct world_state *world)
 {
     const struct generated_runtime_dialogue_speaker *speaker = world_dialogue_speaker(world);
     const struct generated_runtime_text *speech = world_dialogue_display(world);
     unsigned int speech_color = speaker != 0 ? speaker->speech_color : COLOR_WHITE;
-    int choice_count = world_dialogue_choice_count(world);
-    int selected_choice = world_dialogue_choice_selected(world);
     int has_portrait = speaker != 0 && speaker->portrait.texture >= 0;
-    int text_x = has_portrait ? DIALOG_X + DIALOG_PORTRAIT_X +
-                               DIALOG_PORTRAIT_SIZE + DIALOG_PORTRAIT_TEXT_GAP :
-                               DIALOG_X + 24;
-    int text_width = DIALOG_X + DIALOG_WIDTH - 20 - text_x;
-    int choice_text_x = DIALOG_X + 36;
-    int choice_text_width = DIALOG_WIDTH - 70;
-    int choice_offset;
-    int speech_width;
-    int speech_height;
-    int selected_top = 0;
-    int selected_bottom = 0;
-    int choices_height = 0;
-    int choice_content_height;
-    int dialog_height;
-    int dialog_y;
-    int content_view_top;
-    int content_view_bottom;
-    int content_view_height;
-    int scroll_content_height;
-    int index;
+    struct dialogue_panel_layout layout;
+    int text_x, text_width, selected_choice;
+    int dialog_height, dialog_y, content_view_top, content_view_bottom;
+    int content_scroll, option_top, index;
 
-    ui_measure_text(speech, text_width, &speech_width, &speech_height);
-    for (index = 0; index < choice_count; ++index) {
-        int option_width;
-        int option_height;
-        ui_measure_text(world_dialogue_choice_display(world, index),
-                             choice_text_width, &option_width, &option_height);
-        if (index == selected_choice) {
-            selected_top = choices_height;
-            selected_bottom = choices_height + option_height;
-        }
-        choices_height += option_height;
-        if (index + 1 < choice_count)
-            choices_height += DIALOG_CHOICE_GAP;
-    }
-    choice_content_height = choices_height;
-
-    /* Keep the responses below the wrapped prompt.  The old fixed choice
-     * origin let translations with one extra line paint over their first
-     * response.  The portrait still reserves its natural footprint when the
-     * prompt happens to be short. */
-    choice_offset = speech_height + 10;
-    if (choice_count > 0) {
-        int minimum_offset = has_portrait ? DIALOG_PORTRAIT_CHOICE_MIN_OFFSET
-                                          : DIALOG_CHOICE_MIN_OFFSET;
-        if (choice_offset < minimum_offset)
-            choice_offset = minimum_offset;
-    }
-
-    if (choice_count > 0) {
-        dialog_height = 44 + choice_offset + choice_content_height + 10;
-    } else {
-        int content_height = speech_height;
-        if (has_portrait && content_height < DIALOG_PORTRAIT_MIN_CONTENT_BOTTOM - 44)
-            content_height = DIALOG_PORTRAIT_MIN_CONTENT_BOTTOM - 44;
-        dialog_height = 44 + content_height + 10;
-    }
-    if (dialog_height > DIALOG_MAX_HEIGHT)
-        dialog_height = DIALOG_MAX_HEIGHT;
+    measure_dialogue_panel(world, &layout, -1, -1);
+    sync_dialogue_scroll(world, &layout);
+    text_x = layout.text_x;
+    text_width = DIALOG_X + DIALOG_WIDTH - 20 - text_x;
+    selected_choice = dialogue_scroll.choice;
+    content_scroll = dialogue_scroll.offset;
+    dialog_height = layout.height;
     dialog_y = DIALOG_BOTTOM - dialog_height;
-    content_view_top = dialog_y + 44;
-    content_view_bottom = dialog_y + dialog_height - 10;
-    content_view_height = content_view_bottom - content_view_top;
-    scroll_content_height = choice_count > 0 ? choice_offset + choice_content_height
-                                              : speech_height;
+    content_view_top = dialog_y + DIALOG_CONTENT_TOP;
+    content_view_bottom = content_view_top + layout.viewport;
 
     /* The original conversation UI leaves the scene visible beneath a dark,
      * warm-edged translucent window. Anchor variable-height panels above the
@@ -527,61 +631,25 @@ static void record_dialogue_panel(const struct world_state *world)
         record_runtime_text(text_x, dialog_y + 16, text_width, dialog_y + 42,
                             world_localized_text(&speaker->name_text),
                             COLOR_ACCENT_GOLD);
-    /* Adonthell's conversation widget is a vertical scrollview. Its prompt
-     * and responses share one content area: moving between long responses
-     * scrolls the prompt as necessary, and a focused response is never
-     * clipped or confirmable while invisible. */
-    if (displayed_dialogue < 0 ||
-        dialogue_scroll_dialogue != world->dialogue ||
-        dialogue_scroll_node != world->dialogue_node) {
-        dialogue_scroll_dialogue = world->dialogue;
-        dialogue_scroll_node = world->dialogue_node;
-        dialogue_content_scroll = 0;
-    }
-    if (choice_count > 0) {
-        selected_top += choice_offset;
-        selected_bottom += choice_offset;
-        if (selected_top < dialogue_content_scroll) {
-            dialogue_content_scroll = selected_top;
-        } else if (selected_bottom > dialogue_content_scroll + content_view_height) {
-            int target_scroll = selected_bottom - content_view_height;
-            int option_top = choice_offset;
-            dialogue_content_scroll = selected_top;
-            for (index = 0; index < choice_count; ++index) {
-                int option_width;
-                int option_height;
-                ui_measure_text(world_dialogue_choice_display(world, index),
-                                     choice_text_width, &option_width, &option_height);
-                if (option_top > target_scroll)
-                    break;
-                dialogue_content_scroll = option_top;
-                option_top += option_height + DIALOG_CHOICE_GAP;
-            }
-        }
-    }
-    if (scroll_content_height > content_view_height &&
-        dialogue_content_scroll > scroll_content_height - content_view_height)
-        dialogue_content_scroll = scroll_content_height - content_view_height;
-
-    record_runtime_text_clipped(text_x, content_view_top - dialogue_content_scroll,
+    record_runtime_text_clipped(text_x, content_view_top - content_scroll,
                                 text_width, content_view_top, content_view_bottom,
                                 speech, speech_color);
 
-    choices_height = 0;
-    for (index = 0; index < choice_count; ++index) {
+    option_top = layout.choice_offset;
+    for (index = 0; index < layout.choice_count; ++index) {
         int option_width;
         int option_height;
         int option_y;
         int visible_top;
         int visible_bottom;
         ui_measure_text(world_dialogue_choice_display(world, index),
-                             choice_text_width, &option_width, &option_height);
-        option_y = content_view_top + choice_offset + choices_height - dialogue_content_scroll;
+                             DIALOG_CHOICE_WIDTH, &option_width, &option_height);
+        option_y = content_view_top + option_top - content_scroll;
         visible_top = option_y > content_view_top ? option_y : content_view_top;
         visible_bottom = option_y + option_height < content_view_bottom
                              ? option_y + option_height : content_view_bottom;
         if (visible_bottom > visible_top) {
-            record_runtime_text_clipped(choice_text_x, option_y, choice_text_width,
+            record_runtime_text_clipped(DIALOG_CHOICE_X, option_y, DIALOG_CHOICE_WIDTH,
                                         content_view_top, content_view_bottom,
                                         world_dialogue_choice_display(world, index),
                                         index == selected_choice ? COLOR_ACCENT_GOLD
@@ -590,22 +658,21 @@ static void record_dialogue_panel(const struct world_state *world)
                 record_solid_rect(DIALOG_X + 22, visible_top + 3, 5,
                                   visible_bottom - visible_top - 6, COLOR_ACCENT_GOLD);
         }
-        choices_height += option_height + DIALOG_CHOICE_GAP;
+        option_top += option_height + DIALOG_CHOICE_GAP;
     }
 
-    if (choice_count > 0 && scroll_content_height > content_view_height) {
+    if (layout.content_height > layout.viewport) {
         int track_x = DIALOG_X + DIALOG_WIDTH - 15;
-        int thumb_height = (content_view_height * content_view_height) /
-                           scroll_content_height;
+        int thumb_height = (layout.viewport * layout.viewport) / layout.content_height;
         int thumb_y;
-        int maximum_scroll = scroll_content_height - content_view_height;
+        int maximum_scroll = layout.content_height - layout.viewport;
         if (thumb_height < 12)
             thumb_height = 12;
         thumb_y = content_view_top;
         if (maximum_scroll > 0)
-            thumb_y += (dialogue_content_scroll * (content_view_height - thumb_height)) /
+            thumb_y += (content_scroll * (layout.viewport - thumb_height)) /
                        maximum_scroll;
-        record_solid_rect(track_x, content_view_top, 4, content_view_height,
+        record_solid_rect(track_x, content_view_top, 4, layout.viewport,
                           COLOR_SCROLL_TRACK);
         record_solid_rect(track_x, thumb_y, 4, thumb_height, COLOR_SCROLL_THUMB);
     }
@@ -1717,6 +1784,7 @@ static void finish_prepared_frame(void)
         displayed_dialogue = prepared_dialogue;
         displayed_node = prepared_node;
         displayed_choice = prepared_choice;
+        displayed_dialogue_revision = prepared_dialogue_revision;
         remember_displayed_world();
     } else {
         displayed_dialogue = -1;
@@ -1727,6 +1795,10 @@ static void finish_prepared_frame(void)
 void platform_render_world(const struct world_state *world)
 {
     int preparation_frame;
+
+    if (!world_dialogue_is_open(world) ||
+        world_dialogue_presentation(world) != GENERATED_DIALOGUE_PRESENTATION_PANEL)
+        dialogue_scroll_dialogue = -1;
 
     if (world_dialogue_is_open(world) && world_dialogue_presentation(world) ==
                                             GENERATED_DIALOGUE_PRESENTATION_MAP_BALLOON) {
@@ -1751,7 +1823,7 @@ void platform_render_world(const struct world_state *world)
     if (world_dialogue_is_open(world)) {
         int dialogue = world->dialogue;
         int node = world->dialogue_node;
-        int choice = world->dialogue_choice;
+        int choice = dialogue_display_choice(world);
 
         if (dialogue_signature_matches(dialogue, node, choice,
                                        displayed_dialogue, displayed_node, displayed_choice) &&
@@ -1769,7 +1841,8 @@ void platform_render_world(const struct world_state *world)
         remember_prepared_world(world);
         prepared_dialogue = dialogue;
         prepared_node = node;
-        prepared_choice = choice;
+        prepared_choice = dialogue_display_choice(world);
+        prepared_dialogue_revision = world->dialogue_revision;
         prepared_is_dialogue = 1;
         prepared_frame_valid = 1;
         return;
@@ -2126,6 +2199,7 @@ int platform_load_slot(struct world_state *world, int slot)
     prepared_frame_valid = 0;
     displayed_world_valid = 0;
     displayed_dialogue = -1;
+    dialogue_scroll_dialogue = -1;
     return PLATFORM_STORAGE_OK;
 }
 
@@ -2504,6 +2578,7 @@ void platform_invalidate_world(void)
 
 void platform_render_title_menu(int selected, int storage_result)
 {
+    dialogue_scroll_dialogue = -1;
     displayed_achievement_selection = -1;
     draw_title_background();
     draw_title_logo();

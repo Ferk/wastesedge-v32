@@ -41,6 +41,7 @@ int platform_update_cutscene(const struct world_actions *actions);
 int platform_cutscene_node(void);
 void platform_render_cutscene(void);
 void platform_render_world(const struct world_state *world);
+void platform_handle_dialogue_input(struct world_state *world, struct world_actions *actions);
 void platform_begin_menu(void);
 void platform_invalidate_world(void);
 void platform_render_title_menu(int selected, int storage_result);
