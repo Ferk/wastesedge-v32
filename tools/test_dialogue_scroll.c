@@ -41,10 +41,10 @@ static void check_long_choices(void)
         assert(view.offset == step * 40 && view.choice == -1);
     }
     ui_dialogue_scroll_move(&view, 1, 100, 415, 20, 2, empty, first);
-    assert(view.offset == 160 && view.choice == 0);
+    assert(view.offset == 190 && view.choice == 0);
     for (step = 5; step < 8; ++step) {
         ui_dialogue_scroll_move(&view, 1, 100, 415, 20, 2, first, second);
-        assert(view.offset == step * 40 && view.choice == 0);
+        assert(view.offset == step * 40 + 30 && view.choice == 0);
     }
     ui_dialogue_scroll_move(&view, 1, 100, 415, 20, 2, first, second);
     assert(view.offset == 315 && view.choice == 1);
@@ -62,6 +62,16 @@ static void check_long_choices(void)
     for (step = 0; step < 3; ++step)
         ui_dialogue_scroll_move(&view, -1, 100, 415, 20, 2, empty, empty);
     assert(view.offset == 0 && view.choice == -1);
+}
+
+/* Reveal a short response in full when focus moves without first scrolling. */
+static void check_short_choice_preview(void)
+{
+    struct ui_dialogue_scroll view = { 0, 0 };
+    struct ui_dialogue_span first = { 55, 75 };
+    struct ui_dialogue_span second = { 80, 120 };
+    ui_dialogue_scroll_move(&view, 1, 100, 120, 20, 2, first, second);
+    assert(view.choice == 1 && view.offset == 20);
 }
 
 /* Up reads the start of an oversized current response before changing focus. */
@@ -85,6 +95,7 @@ int main(void)
 {
     check_text_only();
     check_long_choices();
+    check_short_choice_preview();
     check_long_second_choice();
     return 0;
 }

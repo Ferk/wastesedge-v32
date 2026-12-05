@@ -18,6 +18,25 @@ static int current_edge_reached(struct ui_dialogue_span current, int direction,
            (direction > 0 ? current.bottom <= offset + viewport : current.top >= offset);
 }
 
+/* When moving down, show the first three lines or the whole shorter reply. */
+static void select_response(struct ui_dialogue_scroll *view, int choice,
+                            struct ui_dialogue_span target, int direction,
+                            int viewport, int line_height)
+{
+    view->choice = choice;
+    if (direction > 0) {
+        int preview_height = 3 * line_height;
+        int preview_bottom;
+        if (preview_height > viewport)
+            preview_height = viewport;
+        preview_bottom = target.top + preview_height;
+        if (preview_bottom > target.bottom)
+            preview_bottom = target.bottom;
+        if (preview_bottom > view->offset + viewport)
+            view->offset = preview_bottom - viewport;
+    }
+}
+
 void ui_dialogue_scroll_begin(struct ui_dialogue_scroll *view, int viewport, int line_height,
                               struct ui_dialogue_span first)
 {
@@ -37,7 +56,7 @@ void ui_dialogue_scroll_move(struct ui_dialogue_scroll *view, int direction, int
         return;
     if (current_edge_reached(current, direction, offset, viewport) &&
         target_visible(target, direction, offset, viewport, line_height)) {
-        view->choice = next_choice;
+        select_response(view, next_choice, target, direction, viewport, line_height);
         return;
     }
 
@@ -50,7 +69,7 @@ void ui_dialogue_scroll_move(struct ui_dialogue_scroll *view, int direction, int
 
     if (current_edge_reached(current, direction, offset, viewport) &&
         target_visible(target, direction, offset, viewport, line_height)) {
-        view->choice = next_choice;
+        select_response(view, next_choice, target, direction, viewport, line_height);
     } else if (direction < 0 && view->choice == 0 &&
                !target_visible(current, 1, offset, viewport, line_height) &&
                current.top >= offset) {

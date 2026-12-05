@@ -891,7 +891,9 @@ Normal dialogue panels grow for their content up to the available screen
 height. An overflowing text-only panel scrolls one wrapped line per
 D-pad Up/Down press. With choices, the prompt and responses share a viewport.
 Up/Down scrolls by two lines when needed and moves selection once the relevant
-edge of the next response is visible. The current response stays selected
+edge of the next response is visible. When Down selects a response, the panel
+shows its first three wrapped lines, or the whole response if it is shorter.
+The current response stays selected
 while its remaining lines scroll into view. Up from the first response
 returns to the prompt. Test long translated text at the console display size.
 
