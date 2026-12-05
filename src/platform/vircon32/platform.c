@@ -74,6 +74,7 @@
 #define COLOR_WHITE 0xFFFFFFFFu
 #define COLOR_RGB_MASK 0x00FFFFFFu
 #define COLOR_DARK_BACKGROUND 0xFF101820u
+#define COLOR_WORLD_BACKGROUND 0xFF000000u
 #define COLOR_DIALOG_PORTRAIT_BACKGROUND 0x40080B10u
 #define COLOR_ACCENT_GOLD 0xFFB0F8F8u
 #define COLOR_TEXT_PALE 0xFFB0B0A0u
@@ -1426,7 +1427,7 @@ static void flush_prepared_frame(void)
     int index;
 
     set_blending_mode(0x20);
-    clear_screen(COLOR_DARK_BACKGROUND);
+    clear_screen(COLOR_WORLD_BACKGROUND);
     set_multiply_color(COLOR_WHITE);
     color = COLOR_WHITE;
     for (index = 0; index < draw_command_count; ++index) {
