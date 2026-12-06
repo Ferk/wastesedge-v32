@@ -2718,6 +2718,8 @@ void platform_render_name_entry(const struct world_state *world)
 {
     int name_glyphs[20];
     struct generated_runtime_text name;
+    int can_begin = virtual_keyboard_can_accept(world->player_name,
+                                                (int)sizeof(world->player_name));
     int key;
     name.glyphs = name_glyphs;
     name.glyph_count = 0;
@@ -2763,13 +2765,14 @@ void platform_render_name_entry(const struct world_state *world)
                    key == 1 ? GENERATED_UI_TEXT_KEYBOARD_DELETE : GENERATED_UI_TEXT_KEYBOARD_BEGIN;
         int button = key == 1 ? GENERATED_UI_ICON_BUTTON_B :
                      key == 2 ? GENERATED_UI_ICON_BUTTON_START : GENERATED_UI_ICON_BUTTON_X;
+        int disabled = key == 2 && !can_begin;
+        int selected = name_keyboard.key == VIRTUAL_KEYBOARD_CHARACTER_KEYS + key;
         draw_direct_rectangle(x - 7, 302, 154, 26,
-                              name_keyboard.key == VIRTUAL_KEYBOARD_CHARACTER_KEYS + key ?
+                              selected ?
                               COLOR_MENU_SELECTION : COLOR_KEYBOARD_BUTTON_BACKGROUND);
         draw_ui_button_icon(button, x, 307, key == 1 ? "B" : key == 2 ? "S" : "X");
         draw_direct_runtime_text(x + 20, 306, world_ui_text(role),
-                                 name_keyboard.key == VIRTUAL_KEYBOARD_CHARACTER_KEYS + key ?
-                                 COLOR_ACCENT_GOLD : COLOR_WHITE);
+                                 disabled ? COLOR_TEXT_PALE : selected ? COLOR_ACCENT_GOLD : COLOR_WHITE);
     }
     set_multiply_color(COLOR_WHITE);
 }

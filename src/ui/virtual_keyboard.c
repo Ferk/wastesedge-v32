@@ -26,6 +26,16 @@ int virtual_keyboard_character(int page, int key)
     return page == 0 ? basic_characters[key] : accented_characters[key];
 }
 
+/* Require at least one visible character before accepting the text. */
+int virtual_keyboard_can_accept(const char *text, int capacity)
+{
+    int index;
+    for (index = 0; index < capacity - 1 && text[index] != 0; ++index)
+        if (text[index] != ' ')
+            return 1;
+    return 0;
+}
+
 /* Reset focus and input edges without altering the caller's text buffer. */
 void virtual_keyboard_begin(struct virtual_keyboard *keyboard)
 {
@@ -99,7 +109,8 @@ int virtual_keyboard_update(struct virtual_keyboard *keyboard, char *text, int c
     if (keyboard->key != old_key || keyboard->page != old_page)
         result |= VIRTUAL_KEYBOARD_MOVED;
     if (input->accept || (type_pressed && keyboard->key == VIRTUAL_KEYBOARD_ACCEPT))
-        return result | VIRTUAL_KEYBOARD_ACCEPTED;
+        return virtual_keyboard_can_accept(text, capacity) ?
+               result | VIRTUAL_KEYBOARD_ACCEPTED : result;
     while (length < capacity - 1 && text[length] != 0)
         ++length;
     if (erase_pressed || (type_pressed && keyboard->key == VIRTUAL_KEYBOARD_DELETE)) {

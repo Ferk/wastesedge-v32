@@ -43,6 +43,8 @@ struct virtual_keyboard_input {
 void virtual_keyboard_begin(struct virtual_keyboard *keyboard);
 /* Return a key's CP-1252 byte, or zero for actions and unused positions. */
 int virtual_keyboard_character(int page, int key);
+/* Return whether the text contains a non-space character. */
+int virtual_keyboard_can_accept(const char *text, int capacity);
 /* Update focus/editing; capacity includes the terminating zero byte. */
 int virtual_keyboard_update(struct virtual_keyboard *keyboard, char *text, int capacity,
                             const struct virtual_keyboard_input *input);

@@ -112,6 +112,41 @@ static void check_keyboard(void)
     assert(virtual_keyboard_character(1, VIRTUAL_KEYBOARD_CHARACTER_KEYS - 1) == 0x92);
 }
 
+/* Both Begin and Start require a name after deleting the prefilled text. */
+static void check_blank_name(void)
+{
+    struct virtual_keyboard keyboard;
+    struct virtual_keyboard_input input = { 0 };
+    char text[21] = "Banec";
+    virtual_keyboard_begin(&keyboard);
+    input.erase = 1;
+    assert(virtual_keyboard_update(&keyboard, text, sizeof(text), &input) & VIRTUAL_KEYBOARD_EDITED);
+    assert(text[0] == 0);
+
+    input.erase = 0;
+    input.accept = 1;
+    assert(!(virtual_keyboard_update(&keyboard, text, sizeof(text), &input) & VIRTUAL_KEYBOARD_ACCEPTED));
+    input.accept = 0;
+    input.type = 1;
+    keyboard.key = VIRTUAL_KEYBOARD_ACCEPT;
+    assert(!(virtual_keyboard_update(&keyboard, text, sizeof(text), &input) & VIRTUAL_KEYBOARD_ACCEPTED));
+
+    input.type = 0;
+    input.space = 1;
+    virtual_keyboard_update(&keyboard, text, sizeof(text), &input);
+    assert(strcmp(text, " ") == 0);
+    input.space = 0;
+    input.accept = 1;
+    assert(!(virtual_keyboard_update(&keyboard, text, sizeof(text), &input) & VIRTUAL_KEYBOARD_ACCEPTED));
+
+    text[0] = (char)0xC9;
+    text[1] = 0;
+    assert(virtual_keyboard_update(&keyboard, text, sizeof(text), &input) & VIRTUAL_KEYBOARD_ACCEPTED);
+    input.accept = 0;
+    input.type = 1;
+    assert(virtual_keyboard_update(&keyboard, text, sizeof(text), &input) & VIRTUAL_KEYBOARD_ACCEPTED);
+}
+
 /* Decode compiled CP-1252 glyphs for assertions about displayed text. */
 static void display_string(const struct generated_runtime_text *text, char *output)
 {
@@ -137,6 +172,7 @@ int main(void)
     const struct generated_runtime_dialogue *intro =
         &generated_runtime_dialogues[GENERATED_DIALOGUE_INTRO_CUTSCENE];
     check_keyboard();
+    check_blank_name();
     world_initialize(&world);
     assert(strcmp(world.player_name, "Banec") == 0);
     world_set_player_name(&world, "Alba");
