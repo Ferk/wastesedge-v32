@@ -65,6 +65,7 @@
 #define WALK_ANIMATION_SLOWDOWN 2
 #define CUTSCENE_RANGE_CATCH_UP_STEP 8
 #define CUTSCENE_SCROLL_FAST_STEP 4
+#define GAMEPLAY_MUSIC_FADE_FRAMES 30
 #define ACHIEVEMENT_NOTICE_TEXT_WIDTH 220
 #define ACHIEVEMENT_NOTICE_PADDING 4
 #define ACHIEVEMENT_NOTICE_ICON_GAP 6
@@ -181,6 +182,8 @@ static int cinematic_text_hold;
 static int cinematic_pending_node = -1;
 static int cinematic_node_started_at[GENERATED_RUNTIME_DIALOGUE_USED_STORAGE_COUNT];
 static int active_music_track = -1;
+static int music_in_override_scene = -1;
+static int gameplay_music_fade_start = -1;
 static game_signature game_card_signature;
 static struct virtual_keyboard name_keyboard;
 static const struct generated_runtime_frame *name_entry_portrait;
@@ -1036,6 +1039,7 @@ void platform_play_music_track(int track_index)
     set_channel_loop(track->loop);
     play_channel(MUSIC_CHANNEL);
     active_music_track = track_index;
+    gameplay_music_fade_start = -1;
 }
 
 /* Play one data-mapped UI cue without interrupting background music. */
@@ -1060,9 +1064,21 @@ void platform_play_ui_sound(int sound)
     play_channel(UI_SOUND_CHANNEL);
 }
 
-/* Apply authored cues, then advance only completed gameplay music. */
+/* Set the music channel's gain relative to the authored track volume. */
+static void set_gameplay_music_gain(float gain)
+{
+    select_channel(MUSIC_CHANNEL);
+    set_channel_volume(generated_runtime_music[active_music_track].volume * gain);
+}
+
+/* Apply authored cues and run the gameplay schedule at track or doorway fade completion. */
 void platform_update_audio(struct world_state *world)
 {
+    const struct generated_gameplay_music *music = &generated_runtime_gameplay_music;
+    int in_override_scene = world->scene_index == music->override_scene;
+    int gameplay_music = music->first >= 0 &&
+        (world->music_track == music->first || world->music_track == music->second) &&
+        !world_dialogue_is_cutscene(world);
     int next_track;
     if (applied_ui_sound_revision != world->ui_sound_revision) {
         applied_ui_sound_revision = world->ui_sound_revision;
@@ -1072,13 +1088,44 @@ void platform_update_audio(struct world_state *world)
         return;
     if (applied_music_revision != world->music_revision) {
         applied_music_revision = world->music_revision;
-        platform_play_music_track(world->music_track);
-    } else if (active_music_track >= 0 && get_channel_state(MUSIC_CHANNEL) == channel_stopped) {
-        next_track = world_gameplay_music_finished(world, active_music_track);
-        if (next_track >= 0) {
-            applied_music_revision = world->music_revision;
-            platform_play_music_track(next_track);
+        music_in_override_scene = gameplay_music ? in_override_scene : -1;
+        platform_play_music_track(gameplay_music && in_override_scene ?
+                                  music->override_track : world->music_track);
+        return;
+    }
+    if (!gameplay_music ||
+        (active_music_track != world->music_track && active_music_track != music->override_track)) {
+        if (gameplay_music_fade_start >= 0 && active_music_track >= 0)
+            set_gameplay_music_gain(1.0f);
+        gameplay_music_fade_start = -1;
+        music_in_override_scene = -1;
+        return;
+    }
+
+    /* A blocked door never changes scenes. During an active fade, keep the
+     * original deadline and use the latest scene when the schedule runs. */
+    if (music_in_override_scene >= 0 && music_in_override_scene != in_override_scene &&
+        gameplay_music_fade_start < 0)
+        gameplay_music_fade_start = platform_frame_counter();
+    music_in_override_scene = in_override_scene;
+
+    if (get_channel_state(MUSIC_CHANNEL) != channel_stopped) {
+        unsigned int elapsed;
+        if (gameplay_music_fade_start < 0)
+            return;
+        elapsed = (unsigned int)platform_frame_counter() -
+                  (unsigned int)gameplay_music_fade_start;
+        if (elapsed < GAMEPLAY_MUSIC_FADE_FRAMES) {
+            set_gameplay_music_gain((float)(GAMEPLAY_MUSIC_FADE_FRAMES - elapsed) /
+                                    GAMEPLAY_MUSIC_FADE_FRAMES);
+            return;
         }
+        set_gameplay_music_gain(0.0f);
+    }
+    next_track = world_gameplay_music_finished(world, active_music_track);
+    if (next_track >= 0) {
+        applied_music_revision = world->music_revision;
+        platform_play_music_track(next_track);
     }
 }
 
@@ -1087,6 +1134,8 @@ void platform_stop_audio(void)
     stop_channel(MUSIC_CHANNEL);
     applied_music_revision = -1;
     active_music_track = -1;
+    music_in_override_scene = -1;
+    gameplay_music_fade_start = -1;
 }
 
 /* Return the last authored frame used by one cutscene layer. */
