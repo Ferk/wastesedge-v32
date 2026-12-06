@@ -50,4 +50,4 @@ jobs:
           gh release create "$TAG" \
             release/WastesEdge.v32 release/WastesEdge.v32.md5 \
             docs/WastesEdge.nfo docs/boxart/WastesEdge-boxart.png \
-            --title "Waste's Edge V32 $TAG" --verify-tag
+            --title "Waste's Edge V32 $TAG" --verify-tag --notes-from-tag
